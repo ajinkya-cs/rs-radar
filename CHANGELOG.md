@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- Optional attention line in `trade_plan` and `rs-radar plan` from AssetFeed daily mention counts
+  (`ASSETFEED_API_KEY`). Context only; scores and levels are unchanged.
+
 ## [0.1.0] - 2026-10-03
 
 ### Added

@@ -12,9 +12,10 @@ from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from rs_radar import __version__, bot, presenters
-from rs_radar.config import Settings, build_scanners
+from rs_radar.config import Settings, build_attention, build_scanners
 from rs_radar.http import HttpClient, quiet_transport_logs
 from rs_radar.models import Interval, Market
+from rs_radar.providers.attention import AssetFeedAttention, lookup
 from rs_radar.scanner import Scanner
 from rs_radar.watchlist import Watchlist
 
@@ -49,12 +50,14 @@ DISCLAIMER = "Signals are statistical observations, not financial advice. Market
 def build_server(  # noqa: PLR0915 - a flat list of tool & prompt registrations
     settings: Settings | None = None,
     scanners: Mapping[Market, Scanner] | None = None,
+    attention: AssetFeedAttention | None = None,
 ) -> MCPServer:
     settings = settings or Settings.from_env()
     http: HttpClient | None = None
     if scanners is None:
         http = HttpClient()
         scanners = build_scanners(settings, http)
+        attention = attention or build_attention(settings, http)
     watchlist = Watchlist(settings.watchlist_path)
 
     @asynccontextmanager
@@ -179,10 +182,12 @@ def build_server(  # noqa: PLR0915 - a flat list of tool & prompt registrations
         symbol: Annotated[str, Field(description="Ticker, e.g. SOL or NVDA")],
         market: MarketArg = "crypto",
     ) -> dict[str, Any]:
-        """Trend context and a long trade plan (entry, ATR/structure stop, 1.5R & 3R targets) for a symbol."""
+        """Trend context and a long trade plan (entry, ATR/structure stop, 1.5R & 3R targets) for a symbol.
+        With ASSETFEED_API_KEY set, also says how much it was talked about on the latest day available;
+        that line does not affect the plan."""
         sc = scanner(market)
         inst, t, p = await sc.plan(symbol)
-        return {
+        out = {
             "symbol": inst.symbol,
             "market": market,
             "timeframe": sc.provider.trend_interval.value,
@@ -193,6 +198,9 @@ def build_server(  # noqa: PLR0915 - a flat list of tool & prompt registrations
             else "Not in an uptrend on this timeframe: a long here is counter-trend.",
             "disclaimer": DISCLAIMER,
         }
+        if attention:
+            out["attention"] = presenters.attention(await lookup(attention, inst.symbol, Market(market)))
+        return out
 
     # --- watchlist ------------------------------------------------------------------------------
 

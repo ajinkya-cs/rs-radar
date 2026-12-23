@@ -10,10 +10,11 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from rs_radar import __version__, bot, presenters
-from rs_radar.config import Settings, build_scanners
+from rs_radar.config import Settings, build_attention, build_scanners
 from rs_radar.errors import RsRadarError
 from rs_radar.http import HttpClient, quiet_transport_logs
 from rs_radar.models import Interval, Market
+from rs_radar.providers.attention import lookup
 from rs_radar.scanner import Scanner
 from rs_radar.watchlist import Watchlist
 
@@ -216,17 +217,22 @@ def _since(args: argparse.Namespace, settings: Settings) -> None:
 
 
 def _plan(args: argparse.Namespace, settings: Settings) -> None:
-    async def go(sc: Scanner) -> dict[str, Any]:
-        inst, t, p = await sc.plan(args.symbol)
-        timeframe = sc.provider.trend_interval.value
-        return {
-            "symbol": inst.symbol,
-            "timeframe": timeframe,
-            "trend": presenters.trend(t),
-            "plan": presenters.plan(p),
-        }
+    async def run() -> dict[str, Any]:
+        async with HttpClient() as http:
+            market = Market(args.market)
+            sc = build_scanners(settings, http)[market]
+            inst, t, p = await sc.plan(args.symbol)
+            out = {
+                "symbol": inst.symbol,
+                "timeframe": sc.provider.trend_interval.value,
+                "trend": presenters.trend(t),
+                "plan": presenters.plan(p),
+            }
+            if source := build_attention(settings, http):
+                out["attention"] = presenters.attention(await lookup(source, inst.symbol, market))
+            return out
 
-    data = _with_scanner(args.market, settings, go)
+    data = asyncio.run(run())
     if args.json:
         return _print_json(data)
     t, p = data["trend"], data["plan"]
@@ -240,6 +246,8 @@ def _plan(args: argparse.Namespace, settings: Settings) -> None:
         f"TP1 {p['take_profit_1']}  TP2 {p['take_profit_2']}  risk {p['risk_pct']}%"
     )
     print(p["management"])
+    if "attention" in data:
+        print(data["attention"]["line"])
     return None
 
 
