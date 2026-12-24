@@ -199,3 +199,44 @@ def test_cli_plan_prints_the_line_only_with_a_key(
     monkeypatch.setattr(cli, "build_attention", lambda *_: source)
     cli.main(["plan", "spike", "--market", "stocks"])
     assert ("Talked about 3.0x" in capsys.readouterr().out) is keyed
+
+
+async def test_a_damaged_body_never_breaks_the_plan(tmp_path: Path) -> None:
+    def handle(_: httpx.Request) -> httpx.Response:
+        raise httpx.DecodingError("Error -3 while decompressing data")
+
+    async with mock_http(handle, retries=0) as http:
+        data = await plan_with(tmp_path, AssetFeedAttention(http, "k"))
+    assert data["plan"]["entry"]
+    assert data["attention"]["line"].startswith("Attention unavailable: ")
+
+
+@pytest.mark.parametrize(
+    "points",
+    [
+        '[{"date": "2026-01-07", "value": 1e999}]',
+        '[{"date": "2026-01-07", "value": NaN}]',
+        f'[{{"date": "2026-01-07", "value": {10**400}}}]',
+        f'[{{"date": "2026-01-06", "value": {10**400}}}, {{"date": "2026-01-07", "value": 5}}]',
+        '[{"date": "2026-01-07", "value": -5}]',
+        '[{"date": "2026-01-07", "value": true}]',
+        '[{"date": "2026-01-07", "value": "12"}]',
+        '[{"date": "soon", "value": 5}]',
+        '[{"date": null, "value": 5}]',
+    ],
+)
+async def test_impossible_numbers_and_dates_are_not_shown(tmp_path: Path, points: str) -> None:
+    body = f'{{"success": true, "data": {{"asset": {{"name": "Nvidia"}}, "series": {points}}}}}'
+    async with mock_http(lambda _: httpx.Response(200, text=body), retries=0) as http:
+        data = await plan_with(tmp_path, AssetFeedAttention(http, "k"))
+    assert data["plan"]["entry"]
+    assert data["attention"] == {
+        "line": "Attention unavailable: api.assetfeed.com returned an unexpected response"
+    }
+
+
+async def test_a_name_that_is_not_text_is_left_out(tmp_path: Path) -> None:
+    body = {"success": True, "data": {"asset": {"name": 5}, "series": series([10])}}
+    async with mock_http(lambda _: httpx.Response(200, json=body)) as http:
+        data = await plan_with(tmp_path, AssetFeedAttention(http, "k"))
+    assert data["attention"]["mentions"] == 10

@@ -12,12 +12,15 @@ from datetime import date
 from statistics import median
 from typing import Any
 
+import httpx
+
 from rs_radar.errors import DataSourceError, RsRadarError
 from rs_radar.http import HttpClient
 from rs_radar.models import Market
 
 API = "https://api.assetfeed.com/api/v2"
 DAYS = 7
+MAX_MENTIONS = 1_000_000_000  # far above any real daily count
 
 
 @dataclass(frozen=True, slots=True)
@@ -61,20 +64,24 @@ class AssetFeedAttention:
                     "days": DAYS,
                 },
             )
-            points = sorted((str(p["date"]), int(p["value"])) for p in data["series"])
+            points = sorted(
+                (date.fromisoformat(p["date"]).isoformat(), _count(p["value"])) for p in data["series"]
+            )
             if not points:
                 return None
             *earlier, (day, latest) = points
             same_kind = [v for d, v in earlier if _day_kind(d) == _day_kind(day)]
+            name = data["asset"].get("name")
             return Attention(
                 symbol=symbol,
-                name=data["asset"].get("name"),
+                name=name if isinstance(name, str) else None,
                 date=day,
                 mentions=latest,
                 usual=float(median(same_kind)) if same_kind else None,
                 days_compared=len(same_kind),
             )
-        except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        # HttpClient handles transport errors; a body that cannot be decoded is a different httpx error.
+        except (httpx.HTTPError, AttributeError, KeyError, TypeError, ValueError) as exc:
             raise DataSourceError("api.assetfeed.com returned an unexpected response") from exc
 
     async def _coin(self, symbol: str) -> str | None:
@@ -85,6 +92,13 @@ class AssetFeedAttention:
     async def _get(self, endpoint: str, params: dict[str, str | int]) -> Any:
         payload = await self._http.get_json(f"{API}/{endpoint}", params=params, headers=self._headers)
         return payload["data"]
+
+
+def _count(value: Any) -> int:
+    # JSON can also carry Infinity, NaN, huge integers and booleans, none of which is a count.
+    if type(value) not in (int, float) or not 0 <= value <= MAX_MENTIONS:
+        raise ValueError("not a mention count")
+    return int(value)
 
 
 def _day_kind(day: str) -> str:
