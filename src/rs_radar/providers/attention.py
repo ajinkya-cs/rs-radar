@@ -49,7 +49,7 @@ class AssetFeedAttention:
         Weekends can be far quieter than weekdays, so the day is only compared with days of its own kind.
         """
         try:
-            identifier = symbol if market is Market.STOCKS else await self._slug(symbol)
+            identifier = symbol if market is Market.STOCKS else await self._coin(symbol)
             if identifier is None:
                 return None
             data = await self._get(
@@ -77,10 +77,10 @@ class AssetFeedAttention:
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             raise DataSourceError("api.assetfeed.com returned an unexpected response") from exc
 
-    async def _slug(self, symbol: str) -> str | None:
-        # Mention series are keyed by slug; the details endpoint takes a ticker.
+    async def _coin(self, symbol: str) -> str | None:
+        # The details lookup can match a different coin, so the ticker is checked first.
         coin = await self._get("get_crypto_details", {"identifier": symbol})
-        return str(coin["slug"]) if coin and coin["symbol"].upper() == symbol.upper() else None
+        return str(coin["symbol"]) if coin and coin["symbol"].upper() == symbol.upper() else None
 
     async def _get(self, endpoint: str, params: dict[str, str | int]) -> Any:
         payload = await self._http.get_json(f"{API}/{endpoint}", params=params, headers=self._headers)

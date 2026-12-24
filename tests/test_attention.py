@@ -42,7 +42,7 @@ def chart(values: list[int], end: date = LAST) -> dict[str, Any]:
 
 DETAILS = {
     "success": True,
-    "data": {"id": 1, "symbol": "AR", "name": "Arweave", "slug": "arweave", "rank": 90, "type": "coin"},
+    "data": {"id": 1, "symbol": "AR", "name": "Arweave", "type": "coin"},
     "meta": None,
 }
 
@@ -59,7 +59,7 @@ def handler(
     return handle
 
 
-async def test_crypto_resolves_the_slug_and_asks_for_seven_days() -> None:
+async def test_crypto_checks_the_ticker_and_asks_for_seven_days() -> None:
     seen: list[httpx.Request] = []
     async with mock_http(handler(seen, WEEK)) as http:
         got = await AssetFeedAttention(http, "test-key").mentions("AR", Market.CRYPTO)
@@ -69,7 +69,7 @@ async def test_crypto_resolves_the_slug_and_asks_for_seven_days() -> None:
     assert [r.url.path.rsplit("/", 1)[-1] for r in seen] == ["get_crypto_details", "get_chart_data"]
     assert dict(seen[1].url.params) == {
         "class": "crypto",
-        "identifier": "arweave",
+        "identifier": "AR",
         "kind": "mentions",
         "days": "7",
     }
