@@ -10,6 +10,7 @@ import math
 from datetime import datetime, timezone
 from typing import Any
 
+from rs_radar.providers.attention import Attention
 from rs_radar.scanner import Row, RsiReading, SinceResult, Snapshot
 from rs_radar.signals import Signal, TradePlan, Trend
 
@@ -112,6 +113,33 @@ def plan(p: TradePlan) -> dict[str, Any]:
         "risk_pct": pct(p.risk_pct),
         "stop_basis": p.stop_basis,
         "management": "Take partial profit at TP1 and move the stop to entry; let the rest run to TP2.",
+    }
+
+
+def attention(a: Attention | str) -> dict[str, Any]:
+    if isinstance(a, str):
+        return {"line": a}
+    who = f"{a.symbol} ({a.name})" if a.name and a.name.upper() != a.symbol else a.symbol
+    seen = f"{a.mentions:,} mentions on {a.date}"
+    ratio = a.times_usual
+    kind, n = a.day_kind, a.days_compared
+    if a.usual is None:
+        line = f"Mentions for {who}: {seen} (AssetFeed), no earlier {kind} in the past week to compare with"
+    elif ratio is None:
+        line = f"Mentions for {who}: {seen}, none on the {kind}s before that (AssetFeed)"
+    elif n == 1:
+        line = f"Talked about {ratio:.1f}x as much as on the previous {kind} for {who}: {seen} (AssetFeed)"
+    else:
+        line = (
+            f"Talked about {ratio:.1f}x as much as a normal {kind} for {who}: {seen} "
+            f"(AssetFeed, normal = median of the {n} {kind}s before)"
+        )
+    return {
+        "line": line,
+        "date": a.date,
+        "mentions": a.mentions,
+        "usual_daily_mentions": a.usual,
+        "times_usual": None if ratio is None else round(ratio, 2),
     }
 
 

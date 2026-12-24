@@ -157,9 +157,26 @@ All optional, via environment variables (set them in your MCP client's `env` blo
 | `COINGECKO_API_KEY` | CoinGecko demo key for higher rate limits |
 | `COINGECKO_PRO_API_KEY` | CoinGecko paid key (takes precedence) |
 | `RS_RADAR_WEBHOOK_URL` | Discord/Slack-compatible webhook for bot alerts |
+| `ASSETFEED_API_KEY` | Optional [AssetFeed](https://assetfeed.com/market-data/api) key: adds a mention-count line to trade plans |
 | `RS_RADAR_HOME` | Data directory for watchlists and bot state (default: OS user-data dir) |
 
 Keys are read from the environment only and never written to disk or logs.
+
+### Attention line (optional)
+
+With `ASSETFEED_API_KEY` set, `trade_plan` and `rs-radar plan` add one line comparing the latest day of
+mention counts with the earlier days of the same kind in the past week, weekdays with weekdays and weekend
+days with weekend days, for example:
+
+```text
+Talked about 3.0x as much as a normal weekday for AR (Arweave): 1,200 mentions on 2026-12-21 (AssetFeed, normal = median of the 4 weekdays before)
+```
+
+The numbers above are illustrative. Counts are daily and arrive late (the latest day can be the one
+before yesterday), so the line is context only: it never changes a score, a signal or the plan's levels.
+If the week has no earlier day of the same kind, you get the count without a comparison.
+If the request fails or there is no data, the line says so and the rest of the plan is unaffected.
+For crypto, the coin's name is shown next to the ticker so a symbol shared by two coins is easy to spot.
 
 ## Data sources & limitations
 
